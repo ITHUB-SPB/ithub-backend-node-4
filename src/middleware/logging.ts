@@ -1,19 +1,11 @@
-import type { Request, Response, NextFunction } from 'express'
+import type { RequestHandler } from 'express'
 
-export default function (request: Request, response: Response, next: NextFunction) {
-    const startTime = Date.now()
-
-    const info = {
-        url: request.url,
-        params: request.params,
-        queryParams: request.query ?? {},
-        body: JSON.parse(request.body ?? "{}")
-    }
-
-    response.on('end', () => {
-        const duration = Date.now() - startTime
-        console.info(`[${duration.toFixed(3)} ms]: ${info}`)
-    })
-
-    next()
+const logger: RequestHandler = (req, res, next) => {
+  const start = Date.now()
+  res.once('finish', () => {
+    console.log(req.method, req.originalUrl, res.statusCode, Date.now() - start, 'ms')
+  })
+  next()
 }
+
+export default logger

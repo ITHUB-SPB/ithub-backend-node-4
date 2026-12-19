@@ -3,3 +3,7 @@ dist
 *lock.json
 /generated/prisma
 prisma/migrations
+.env
+*.db
+*.db-*
+assets/uploads

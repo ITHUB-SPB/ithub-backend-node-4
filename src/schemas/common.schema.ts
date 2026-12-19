@@ -1,17 +1,8 @@
-import * as z from "zod"
+import { z } from 'zod'
 
-export const nonNegativeNumber = z.number().int().refine(value => value >= 0)
-
-export const metaSchema = z.strictObject({
-    total: nonNegativeNumber,
-    page: nonNegativeNumber,
-    limit: nonNegativeNumber,
-    pages: nonNegativeNumber,
-})
-
-export const inputSchema = z.object({
-    body: z.any(),
-    query: z.any(),
-    params: z.any(),
-    headers: z.any()
+export const positiveInt = z.coerce.number().int().positive().max(2147483647)
+export const headers = z.object({ authorization: z.string().regex(/^Bearer \S+$/i) })
+export const pagination = z.object({
+  page: positiveInt.default(1),
+  limit: positiveInt.default(10)
 })

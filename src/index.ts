@@ -1,32 +1,30 @@
-import path from 'node:path'
+import 'dotenv/config'
 import express from 'express'
-import * as z from "zod"
-import { ru } from "zod/locales"
-
+import helmet from 'helmet'
+import cookieParser from 'cookie-parser'
+import { mkdirSync } from 'node:fs'
+import { z } from 'zod'
+import { ru } from 'zod/locales'
 import { productsRouter } from './routes/products.js'
-import { logger, errorHandler } from './middleware/index.js'
-import type { ErrorWithCode } from './types.js'
+import { users } from './routes/users.js'
+import { auth } from './routes/auth.js'
+import logger from './middleware/logging.js'
+import errorHandler, { ApiError } from './middleware/error-handling.js'
 
 z.config(ru())
-
+if (!process.env.JWT_SECRET) throw Error('Не задан JWT_SECRET')
+mkdirSync('assets/uploads', { recursive: true })
 const app = express()
 
-app.use(express.json())
-app.use(express.urlencoded({ extended: true }))
-app.use('/static', express.static(path.join(import.meta.dirname, '..', 'assets', 'uploads')))
-
 app.use(logger)
-
-app.use('api/products', productsRouter)
-
-app.use((_request: express.Request, _response: express.Response, next: express.NextFunction) => {
-    const error = new Error('Ресурс не найден') as ErrorWithCode
-    error.code = "404"
-
-    next(error)
-})
-
-
+app.use(helmet({ frameguard: { action: 'deny' } }))
+app.use(express.json({ limit: '10kb' }))
+app.use(cookieParser())
+app.use('/static', express.static('assets/uploads'))
+app.use('/api/auth', auth)
+app.use('/api/users', users)
+app.use('/api/products', productsRouter)
+app.use((_req, _res, next) => next(new ApiError(404, 'Ресурс не найден')))
 app.use(errorHandler)
 
-app.listen(3000)
+app.listen(Number(process.env['PORT'] ?? 3000))

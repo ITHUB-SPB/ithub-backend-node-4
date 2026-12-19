@@ -1,13 +1,3 @@
-import * as z from 'zod'
-import { accountSchema } from './accounts.schema.js'
-import { inputSchema } from './common.schema.js'
+import { z } from 'zod'
 
-export const getAuthSchema = accountSchema
-
-export const createAuthSchema = inputSchema.extend({
-    body: accountSchema.omit({
-        id: true
-    }).extend({
-        role: z.literal(['user', 'moderator']).optional().default("user")
-    })
-})
+export const accessPayload = z.object({ sid: z.uuid() })

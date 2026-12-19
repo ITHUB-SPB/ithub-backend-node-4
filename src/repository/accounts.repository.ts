@@ -1,124 +1,68 @@
-import * as z from 'zod'
+import type { Account, Profile, Product } from '../../generated/prisma/client.js'
 import { prisma } from '../prisma.js'
 
-import { AccountsRepository } from "./abstract.js";
-import { accounts } from "../data.js";
+type Credentials = Pick<Account, 'email' | 'password'>
+type PublicAccount = Omit<Account, 'password'>
+type User = PublicAccount & { profile: Profile | null }
+type Bio = Pick<Profile, 'bio' | 'avatar'>
 
-import { accountSchema, getAccountSchema } from '../schemas/accounts.schema.js';
-import { getAuthSchema, createAuthSchema } from '../schemas/auth.schema.js';
-import { inputSchema } from '../schemas/common.schema.js';
-
-import type { DataWithMeta } from '../types.js';
-
-type Account = z.output<typeof accountSchema>
-type GetAccountOutput = z.output<typeof getAccountSchema>
-type GetAuthOutput = z.output<typeof getAuthSchema>
-
-class AccountsRepositorySqlite extends AccountsRepository<false> {
-    override async add(record: z.output<typeof createAuthSchema>): Promise<GetAccountOutput> {
-        try {
-            const { account, ...rest } = await prisma.product.create({
-                data: {
-                    ...record.body,
-                    account: {
-                        connect: {
-                            email: record.headers.Authorization
-                        }
-                    }
-                },
-                include: {
-                    account: {
-                        select: {
-                            email: true
-                        }
-                    }
-                },
-            })
-
-            return { ...rest, email: account.email }
-        } catch (error) {
-            throw error
-        }
-    }
-
-    override getAll(input: z.output<typeof inputSchema>): Promise<DataWithMeta<GetAccountOutput>> {
-        return Promise.resolve({
-            data: [
-                {
-                    id: 1,
-                    name: "bloose",
-                    category: "clothing",
-                    description: "xl",
-                    price: 4200,
-                    imageUrl: null,
-                    accountId: 1,
-                    archived: false,
-                    createdAt: new Date(2022, 8, 10)
-                }
-            ],
-            meta: {
-                limit: 10,
-                page: 1,
-                pages: 1,
-                total: 1
-            }
-        })
-    }
-
-    override async getOne(id: Account['id']): Promise<GetAccountOutput | GetAuthOutput | undefined> {
-        return Promise.resolve({
-            id: 1,
-            name: "bloose",
-            category: "clothing",
-            description: "xl",
-            price: 4200,
-            imageUrl: null,
-            accountId: 1,
-            archived: false,
-            createdAt: new Date(2022, 8, 10),
-            email: "test@example.com"
-        })
-    }
-
-    override delete(id: Account['id']): Promise<void> {
-        throw new Error("Not Implemented")
-    }
+export interface AccountsRepository {
+  add(data: Credentials): Promise<PublicAccount>
+  find(email: string): Promise<Account | null>
+  list(skip: number, take: number): Promise<{ data: User[], total: number }>
+  me(id: number): Promise<User & { products: Product[] }>
+  profile(accountId: number, data: Bio): Promise<Profile>
 }
 
-class AccountsRepositoryMemory extends AccountsRepository<true> {
-    private accounts: Account[];
-
-    constructor() {
-        super()
-        this.accounts = accounts;
-    }
-
-    override getAll(input: z.output<typeof inputSchema>): DataWithMeta<GetAccountOutput> {
-        const meta = {
-            total: 0,
-            page: 0,
-            limit: 10,
-            pages: 0,
-        } as const;
-
-        return { data: [], meta }
-    }
-
-    override getOne(id: Account['id']): GetAccountOutput | GetAuthOutput | undefined {
-        return { id: 1, email: "test@example.com", role: "user" }
-    }
-
-    override add(record: z.output<typeof createAuthSchema>): GetAccountOutput {
-        const lastId = this.accounts.at(-1)?.id ?? 0
-        this.accounts.push({ ...record.body, id: lastId + 1 })
-
-        return { ...this.accounts.at(-1)!, email: "test@example.com" }
-    }
-
-    override delete(id: Account['id']): void {
-        throw new Error("Not Implemented")
-    }
-
+export const accounts: AccountsRepository = {
+  add: data => prisma.account.create({ data, omit: { password: true } }),
+  find: email => prisma.account.findUnique({ where: { email } }),
+  async list(skip, take) {
+    const [data, total] = await prisma.$transaction([
+      prisma.account.findMany({
+        skip, take, orderBy: { id: 'asc' }, omit: { password: true }, include: { profile: true }
+      }),
+      prisma.account.count()
+    ])
+    return { data, total }
+  },
+  me: id => prisma.account.findUniqueOrThrow({
+    where: { id }, omit: { password: true }, include: { profile: true, products: true }
+  }),
+  profile: (accountId, data) => prisma.profile.upsert({
+    where: { accountId }, create: { accountId, ...data }, update: data
+  })
 }
 
-export const accountsRepository = !process.env['DATABASE_URL'] ? new AccountsRepositoryMemory() : new AccountsRepositorySqlite()
+export function memoryAccounts(): AccountsRepository {
+  const users: Account[] = []
+  const profiles = new Map<number, Profile>()
+
+  function view({ password: _, ...user }: Account): User {
+    return { ...user, profile: profiles.get(user.id) ?? null }
+  }
+
+  return {
+    async add(data) {
+      if (users.some(u => u.email === data.email)) throw Error('Почта занята')
+      const user: Account = { ...data, id: users.length + 1, role: 'user', createdAt: new Date() }
+      users.push(user)
+      return view(user)
+    },
+    async find(email) { return users.find(u => u.email === email) ?? null },
+    async list(skip, take) {
+      return { data: users.slice(skip, skip + take).map(view), total: users.length }
+    },
+    async me(id) {
+      const user = users.find(u => u.id === id)
+      if (!user) throw Error('Нет аккаунта')
+      return { ...view(user), products: [] }
+    },
+    async profile(accountId, data) {
+      if (!users.some(u => u.id === accountId)) throw Error('Нет аккаунта')
+      const profile = { id: accountId, accountId, ...data }
+      profiles.set(accountId, profile)
+      return profile
+    }
+  }
+}

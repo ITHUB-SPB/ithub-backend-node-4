@@ -1,10 +1,17 @@
-declare global {
-    namespace NodeJS {
-        interface ProcessEnv {
-            DEBUG?: boolean
-            DATABASE_URL?: string
-        }
-    }
-}
+import type { Role } from '../generated/prisma/enums.js'
 
-export { }
+declare global {
+  namespace NodeJS {
+    interface ProcessEnv {
+      DATABASE_URL: string
+      JWT_SECRET: string
+      DEBUG?: 'true' | 'false'
+    }
+  }
+
+  namespace Express {
+    interface Request {
+      user: { id: number, role: Role }
+    }
+  }
+}

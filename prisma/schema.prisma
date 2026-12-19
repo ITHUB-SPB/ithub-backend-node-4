@@ -26,13 +26,35 @@ model Product {
   category    Category
   description String?
   imageUrl    String?
+  accountId   Int
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
 }
 
 model Account {
-  id       Int    @id @default(autoincrement())
-  email    String @unique
-  password String
-  role     Role?   @default(user)
+  id        Int       @id @default(autoincrement())
+  email     String    @unique
+  password  String
+  role      Role      @default(user)
+  createdAt DateTime  @default(now())
+  profile   Profile?
+  products  Product[]
+  sessions  Session[]
+}
+
+model Profile {
+  id        Int     @id @default(autoincrement())
+  bio       String
+  avatar    String?
+  accountId Int     @unique
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  expiresAt DateTime
+  accountId Int
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }
