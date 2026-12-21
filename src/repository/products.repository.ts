@@ -1,137 +1,184 @@
 import * as z from 'zod'
 import { prisma } from '../prisma.js'
-
-import { ProductsRepository } from "./abstract.js";
-import { productSchema, createProductInputSchema, getProductOutputSchema, getProductsInputSchema, getProductsWithMetaOutputSchema } from '../schemas/products.schema.js'
-import { products } from "../data.js";
+import { ProductsRepository } from './abstract.js'
+import type { CreateProductData, UpdateProductData, GetProductOutput, GetProductDetailOutput } from './abstract.js'
+import { getProductsWithMetaOutputSchema, getManyProductsInputSchema, type productSchema } from '../schemas/products.schema.js'
+import { products as seedProducts } from '../data.js'
+import { httpError } from '../utils/http-error.js'
 
 type Product = z.output<typeof productSchema>
 
-class ProductsRepositorySqlite extends ProductsRepository<false> {
-    override async add(record: z.output<typeof createProductInputSchema>): Promise<z.output<typeof getProductOutputSchema>> {
-        try {
-            const { account, ...rest } = await prisma.product.create({
-                data: {
-                    ...record.body,
-                    account: {
-                        connect: {
-                            email: record.headers.Authorization
-                        }
-                    }
-                },
-                include: {
-                    account: {
-                        select: {
-                            email: true
-                        }
-                    }
-                },
-            })
+const productInclude = {
+    account: { select: { email: true } },
+}
 
-            return { ...rest, email: account.email }
-        } catch (error) {
-            throw error
+const productDetailInclude = {
+    account: {
+        select: {
+            email: true,
+            profile: { select: { bio: true, avatar: true } },
+        },
+    },
+}
+
+class ProductsRepositorySqlite extends ProductsRepository<false> {
+    override async getAll(input: z.output<typeof getManyProductsInputSchema>): Promise<z.output<typeof getProductsWithMetaOutputSchema>> {
+        const { category, creator, minPrice, maxPrice, page, limit } = input.query
+
+        const where = {
+            ...(category ? { category } : {}),
+            ...(creator ? { account: { email: creator } } : {}),
+            ...(minPrice !== undefined || maxPrice !== undefined
+                ? {
+                    price: {
+                        ...(minPrice !== undefined ? { gte: minPrice } : {}),
+                        ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+                    },
+                }
+                : {}),
+        }
+
+        const [total, records] = await Promise.all([
+            prisma.product.count({ where }),
+            prisma.product.findMany({
+                where,
+                include: productInclude,
+                skip: (page - 1) * limit,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+            }),
+        ])
+
+        const data = records.map(record => ({
+            ...record,
+            email: record.account.email,
+        }))
+
+        return getProductsWithMetaOutputSchema.parse({
+            data,
+            meta: { total, page, limit, pages: Math.ceil(total / limit) },
+        })
+    }
+
+    override async getOne(id: number): Promise<GetProductDetailOutput> {
+        const record = await prisma.product.findUnique({
+            where: { id },
+            include: productDetailInclude,
+        })
+
+        if (!record) throw httpError('Товар не найден', '404')
+
+        return {
+            ...record,
+            email: record.account.email,
+            bio: record.account.profile?.bio ?? null,
+            avatar: record.account.profile?.avatar ?? null,
         }
     }
 
-    override getAll(input: z.output<typeof getProductsInputSchema>): Promise<z.output<typeof getProductsWithMetaOutputSchema>> {
-        return Promise.resolve({
-            data: [
-                {
-                    id: 1,
-                    name: "bloose",
-                    category: "clothing",
-                    description: "xl",
-                    price: 4200,
-                    imageUrl: null,
-                    accountId: 1,
-                    archived: false,
-                    createdAt: new Date(2022, 8, 10)
-                }
-            ],
-            meta: {
-                limit: 10,
-                page: 1,
-                pages: 1,
-                total: 1
-            }
+    override async add(record: CreateProductData): Promise<GetProductOutput> {
+        const created = await prisma.product.create({
+            data: {
+                name: record.body.name,
+                price: record.body.price,
+                category: record.body.category,
+                description: record.body.description ?? null,
+                imageUrl: record.imageUrl,
+                accountId: record.accountId,
+            },
+            include: productInclude,
         })
+
+        return { ...created, email: created.account.email }
     }
 
-    override async getOne(id: number | string): Promise<z.output<typeof getProductOutputSchema>> {
-        return Promise.resolve({
-            id: 1,
-            name: "bloose",
-            category: "clothing",
-            description: "xl",
-            price: 4200,
-            imageUrl: null,
-            accountId: 1,
-            archived: false,
-            createdAt: new Date(2022, 8, 10),
-            email: "test@example.com"
+    override async update(id: number, record: UpdateProductData): Promise<GetProductOutput> {
+        const updated = await prisma.product.update({
+            where: { id },
+            data: {
+                ...(record.body.name !== undefined ? { name: record.body.name } : {}),
+                ...(record.body.price !== undefined ? { price: record.body.price } : {}),
+                ...(record.body.category !== undefined ? { category: record.body.category } : {}),
+                ...(record.body.description !== undefined ? { description: record.body.description } : {}),
+                ...(record.imageUrl !== undefined ? { imageUrl: record.imageUrl } : {}),
+            },
+            include: productInclude,
         })
+
+        return { ...updated, email: updated.account.email }
     }
 
-    override async delete(id: number | string): Promise<void> {
-        return
+    override async delete(id: number): Promise<void> {
+        await prisma.product.delete({ where: { id } })
     }
 }
 
 class ProductsRepositoryMemory extends ProductsRepository<true> {
-    private products: Product[];
+    private readonly products: Product[] = seedProducts.map(p => ({ ...p }))
 
-    constructor() {
-        super()
-        this.products = products;
-    }
-
-    override getAll(input: z.output<typeof getProductsInputSchema>): z.output<typeof getProductsWithMetaOutputSchema> {
-        const filteredData = this.products.filter((product) => {
-            if (product.category && product.category !== input.query.category) {
-                return false
-            }
-            return product.price >= input.query.minPrice && product.price <= input.query.maxPrice
+    override getAll(input: z.output<typeof getManyProductsInputSchema>): z.output<typeof getProductsWithMetaOutputSchema> {
+        const { category, minPrice, maxPrice, page, limit } = input.query
+        const filtered = this.products.filter(product => {
+            if (category && product.category !== category) return false
+            if (minPrice !== undefined && product.price < minPrice) return false
+            if (maxPrice !== undefined && product.price > maxPrice) return false
+            return true
         })
-
-        const paginatedData = filteredData.slice((input.query.page - 1) * input.query.limit, input.query.page * input.query.limit)
-
-        const meta = {
-            total: this.products.length,
-            page: input.query.page,
-            limit: input.query.limit,
-            pages: Math.ceil(this.products.length / input.query.limit),
-        } as const;
-
-        return { data: paginatedData, meta }
-    }
-
-    override getOne(id: number | string): z.output<typeof getProductOutputSchema> {
-        const record = this.products.find(product => product.id === id)
-
-        if (!record) {
-            throw new Error('Record not found')
+        const data = filtered
+            .slice((page - 1) * limit, page * limit)
+            .map(p => ({ ...p, email: 'memory@example.com' }))
+        return {
+            data,
+            meta: { total: filtered.length, page, limit, pages: Math.ceil(filtered.length / limit) },
         }
-
-        return { ...record, email: "test@example.com" }
     }
 
-    override add(record: z.output<typeof createProductInputSchema>): z.output<typeof getProductOutputSchema> {
-        const lastId = this.products.at(-1)?.id ?? 0
-        this.products.push({ ...record.body, id: lastId + 1, archived: false, accountId: 1, createdAt: new Date() })
+    override getOne(id: number): GetProductDetailOutput {
+        const record = this.products.find(p => p.id === id)
+        if (!record) throw httpError('Товар не найден', '404')
+        return { ...record, email: 'memory@example.com', bio: null, avatar: null }
+    }
 
-        return { ...this.products.at(-1)!, email: "test@example.com" }
+    override add(record: CreateProductData): GetProductOutput {
+        const lastId = this.products.at(-1)?.id ?? 0
+        const created: Product = {
+            id: lastId + 1,
+            accountId: record.accountId,
+            name: record.body.name,
+            price: record.body.price,
+            category: record.body.category,
+            description: record.body.description ?? null,
+            imageUrl: record.imageUrl,
+            archived: false,
+            createdAt: new Date(),
+        }
+        this.products.push(created)
+        return { ...created, email: 'memory@example.com' }
+    }
+
+    override update(id: number, record: UpdateProductData): GetProductOutput {
+        const index = this.products.findIndex(p => p.id === id)
+        if (index === -1) throw httpError('Товар не найден', '404')
+        const current = this.products[index]!
+        const updated: Product = {
+            ...current,
+            ...(record.body.name !== undefined ? { name: record.body.name } : {}),
+            ...(record.body.price !== undefined ? { price: record.body.price } : {}),
+            ...(record.body.category !== undefined ? { category: record.body.category } : {}),
+            ...(record.body.description !== undefined ? { description: record.body.description } : {}),
+            ...(record.imageUrl !== undefined ? { imageUrl: record.imageUrl } : {}),
+        }
+        this.products[index] = updated
+        return { ...updated, email: 'memory@example.com' }
     }
 
     override delete(id: number): void {
-        const recordIndex = this.products.findIndex(product => product.id === id)
-
-        if (recordIndex === -1) {
-            throw new Error('Record not found')
-        }
-
-        this.products.splice(recordIndex, 1)
+        const index = this.products.findIndex(p => p.id === id)
+        if (index === -1) throw httpError('Товар не найден', '404')
+        this.products.splice(index, 1)
     }
 }
 
-export const productsRepository = !process.env['DATABASE_URL'] ? new ProductsRepositoryMemory() : new ProductsRepositorySqlite()
+export const productsRepository = !process.env['DATABASE_URL']
+    ? new ProductsRepositoryMemory()
+    : new ProductsRepositorySqlite()

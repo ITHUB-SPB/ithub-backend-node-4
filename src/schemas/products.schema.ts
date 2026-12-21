@@ -1,48 +1,59 @@
-import * as z from "zod"
-import { metaSchema } from "./common.schema.js"
+import * as z from 'zod'
+import { metaSchema, paginationQuerySchema, authHeaderSchema, idParamSchema } from './common.schema.js'
 
-export const createProductInputSchema = z.object({
-    body: z.strictObject({
-        name: z.string().min(2).max(100),
-        price: z.number().positive(),
-        category: z.literal(['electronics', 'clothing', 'food', 'other']),
-        description: z.nullable(z.string().max(500)),
-        imageUrl: z.nullable(z.url()),
-    }),
-    headers: z.looseObject({
-        Authorization: z.email()
-    }),
-})
+export const categorySchema = z.enum(['electronics', 'clothing', 'food', 'other'])
 
 export const productSchema = z.object({
     id: z.number().positive().int(),
     accountId: z.number().positive().int(),
     name: z.string().min(2).max(100),
     price: z.number().positive(),
-    category: z.literal(['electronics', 'clothing', 'food', 'other']),
-    description: z.nullable(z.string().max(500)),
-    imageUrl: z.nullable(z.url()),
+    category: categorySchema,
+    description: z.string().max(500).nullable(),
+    imageUrl: z.string().nullable(),
     archived: z.boolean(),
-    createdAt: z.date()
+    createdAt: z.date(),
 })
 
 export const getProductOutputSchema = productSchema.extend({
-    email: z.email()
+    email: z.email(),
 })
 
-export const getProductsInputSchema = z.object({
-    query: z.object({
-        category: z.optional(z.literal(['electronics', 'clothing', 'food', 'other'])),
-        minPrice: z.optional(z.number().positive()).default(-Number.MAX_SAFE_INTEGER),
-        maxPrice: z.optional(z.number().positive()).default(Number.MAX_SAFE_INTEGER),
-        page: z.optional(z.number().positive().int()).default(1),
-        limit: z.optional(z.number().positive().int()).default(10)
+export const getProductDetailOutputSchema = getProductOutputSchema.extend({
+    bio: z.string().nullable(),
+    avatar: z.string().nullable(),
+})
+
+export const getManyProductsInputSchema = z.object({
+    query: paginationQuerySchema.extend({
+        category: categorySchema.optional(),
+        creator: z.email().optional(),
+        minPrice: z.coerce.number().nonnegative().optional(),
+        maxPrice: z.coerce.number().nonnegative().optional(),
     }),
 })
 
-export const getProductsOutputSchema = z.array(productSchema)
+export const getProductsOutputSchema = z.array(getProductOutputSchema)
 
 export const getProductsWithMetaOutputSchema = z.object({
     data: getProductsOutputSchema,
-    meta: metaSchema
+    meta: metaSchema,
+})
+
+const productMultipartBodySchema = z.object({
+    name: z.string().min(2).max(100),
+    price: z.coerce.number().positive(),
+    category: categorySchema,
+    description: z.string().max(500).optional(),
+})
+
+export const createProductInputSchema = z.object({
+    headers: authHeaderSchema,
+    body: productMultipartBodySchema,
+})
+
+export const updateProductInputSchema = z.object({
+    headers: authHeaderSchema,
+    params: idParamSchema,
+    body: productMultipartBodySchema.partial(),
 })

@@ -1,3 +1,5 @@
-export { default as errorHandler } from "./error-handling.js"
-export { default as logger } from "./logging.js"
-export { formatSuccess, formatError } from "./format-result.js"
+export { default as errorHandler } from './error-handling.js'
+export { default as logger } from './logging.js'
+export { formatSuccess, formatError } from './format-result.js'
+export { requireAuth, requireRole } from './auth.js'
+export { uploadProductImage } from './upload.js'

@@ -7,6 +7,11 @@ datasource db {
   provider = "sqlite"
 }
 
+enum Role {
+  user
+  moderator
+}
+
 enum Category {
   electronics
   clothing
@@ -14,9 +19,23 @@ enum Category {
   other
 }
 
-enum Role {
-  user
-  moderator
+model Account {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  password  String
+  role      Role     @default(user)
+  createdAt DateTime @default(now())
+
+  profile  Profile?
+  products Product[]
+}
+
+model Profile {
+  id        Int     @id @default(autoincrement())
+  bio       String
+  avatar    String?
+  accountId Int     @unique
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }
 
 model Product {
@@ -28,11 +47,7 @@ model Product {
   imageUrl    String?
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
-}
 
-model Account {
-  id       Int    @id @default(autoincrement())
-  email    String @unique
-  password String
-  role     Role?   @default(user)
+  accountId Int
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }
