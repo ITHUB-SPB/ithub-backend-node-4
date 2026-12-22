@@ -142,3 +142,56 @@
 - решение не использует типизацию, содержит 10+ ошибок типизации, либо ощутимая часть типизирована через `any` или `unknown` (**-**);
  
 для коммита
+
+результаты тестов 
+<!-- PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/auth/register" `
+>>   -H "Content-Type: application/json" `
+>>   -d '{\"email\":\"user@example.com\",\"password\":\"password123\"}'
+{"success":false,"error":"\"[object Object]\" is not valid JSON"}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/auth/login" `
+>>   -H "Content-Type: application/json" `
+>>   -d '{\"email\":\"user@example.com\",\"password\":\"password123\"}' `
+>>   -c cookies.txt
+{"success":false,"error":"\"[object Object]\" is not valid JSON"}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe "http://localhost:3000/api/users/me" `
+>>   -H "Authorization: Bearer <ACCESS_TOKEN>"
+{"success":false,"error":"Invalid or expired token","details":{}}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> 
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/users/1/profile" `
+>>   -H "Authorization: Bearer <ACCESS_TOKEN>" `
+>>   -H "Content-Type: application/json" `
+>>   -d '{\"bio\":\"hello world\",\"avatar\":\"https://example.com/avatar.png\"}'
+{"success":false,"error":"Unterminated string in JSON at position 13 (line 1 column 14)"}curl: (3) unmatched close brace/bracket in URL position 49:
+world","avatar":"https://example.com/avatar.png"}
+                                                ^
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/products" `
+>>   -H "Authorization: Bearer <ACCESS_TOKEN>" `
+>>   -F "name=Phone" `
+>>   -F "price=999" `
+>>   -F "category=electronics"
+{"success":false,"error":"Invalid or expired token","details":{}}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe "http://localhost:3000/api/products?category=electronics&creator=user@example.com&minPrice=500&maxPrice=1500&page=1&limit=10"
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Error</title>
+</head>
+<body>
+<pre>TypeError: Invalid status code: null. Status code must be an integer.<br> &nbsp; &nbsp;at ServerResponse.status (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\express\lib\response.js:68:11)<br> &nbsp; &nbsp;at default (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\src\middleware\error-handling.ts:21:14)<br> &nbsp; &nbsp;at Layer.handleError (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\lib\layer.js:118:33)<br> &nbsp; &nbsp;at trimPrefix (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:354:13)<br> &nbsp; &nbsp;at C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:311:9<br> &nbsp; &nbsp;at processParams (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:619:12)<br> &nbsp; &nbsp;at next (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:305:5)<br> &nbsp; &nbsp;at Layer.handleError (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\lib\layer.js:112:12)<br> &nbsp; &nbsp;at trimPrefix (C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:354:13)<br> &nbsp; &nbsp;at C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4\node_modules\router\index.js:311:9</pre>
+</body>
+</html>
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe "http://localhost:3000/api/products/1" `
+>>   -H "Authorization: Bearer <ACCESS_TOKEN>"
+{"success":false,"error":"Invalid or expired token","details":{}}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X PATCH "http://localhost:3000/api/products/1" `
+>>   -H "Authorization: Bearer <ACCESS_TOKEN>" `
+>>   -F "price=899"
+{"success":false,"error":"Invalid or expired token","details":{}}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/auth/register" `
+>>   -H "Content-Type: application/json" `
+>>   -d '{\"email\":\"mod@example.com\",\"password\":\"password123\",\"role\":\"moderator\"}'
+{"success":false,"error":"\"[object Object]\" is not valid JSON"}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4> curl.exe -X POST "http://localhost:3000/api/auth/refresh" -b cookies.txt
+{"success":false,"error":"Refresh token missing","details":{}}
+PS C:\Users\r.protsak\Documents\fornode\node_kt4\ithub-backend-node-4>  -->
